@@ -115,3 +115,29 @@ class TestFixTelegramText:
         result = fix_telegram_text("test")
         assert "Telegram" in result
         assert "HTML" in result
+
+
+class TestLengthLimit:
+    def test_default_prompt_contains_limit(self):
+        result = generate_telegram_message_daily_summary_prompt("G")
+        assert str(prompt_mod.SUMMARY_TARGET_LENGTH) in result
+
+    def test_yaml_template_without_placeholder_gets_limit_appended(self, tmp_path, monkeypatch):
+        yaml_file = tmp_path / "prompt.yaml"
+        yaml_file.write_text('prompt_template: "Custom {chat_name}"\n', encoding="utf-8")
+        monkeypatch.setattr(prompt_mod.settings, "prompt_yaml_path", str(yaml_file))
+        result = generate_telegram_message_daily_summary_prompt("G")
+        assert result.startswith("Custom G")
+        assert "### 长度限制" in result
+
+    def test_yaml_template_with_placeholder_not_duplicated(self, tmp_path, monkeypatch):
+        yaml_file = tmp_path / "prompt.yaml"
+        yaml_file.write_text('prompt_template: "Limit {max_length}"\n', encoding="utf-8")
+        monkeypatch.setattr(prompt_mod.settings, "prompt_yaml_path", str(yaml_file))
+        result = generate_telegram_message_daily_summary_prompt("G")
+        assert result == f"Limit {prompt_mod.SUMMARY_TARGET_LENGTH}"
+
+    def test_compress_prompt_mentions_lengths(self):
+        result = prompt_mod.compress_telegram_text("x" * 5000, 3500)
+        assert "5000" in result and "3500" in result
+        assert result.endswith("x" * 5000)

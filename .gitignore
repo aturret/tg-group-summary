@@ -163,3 +163,4 @@ cython_debug/
 /download/
 conf/prompt.yaml
 /packages/tg-summary-core/src/download/
+apps/entrypoint/conf/prompt.yaml

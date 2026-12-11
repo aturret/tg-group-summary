@@ -40,6 +40,14 @@ def get_beijing_date_str(day_change: int = 0, from_timestamp: int = None) -> str
     return beijing_date
 
 
+# Target length for the summary. Telegram's hard limit is 4096 characters; leave margin for the LLM's imprecision.
+SUMMARY_TARGET_LENGTH = 3500
+
+
+def length_limit_instruction(max_length: int = SUMMARY_TARGET_LENGTH) -> str:
+    return f"\n\n### 长度限制\n整份输出（包含所有 HTML 标签）必须少于 {max_length} 个字符。如果内容过多，请减少话题数量或精简描述。"
+
+
 DEFAULT_MEDIA_INSTRUCTION_ANALYZE = "包含在 media 字段中的内容需作为重要上下文分析。"
 DEFAULT_MEDIA_INSTRUCTION_REFERENCE = (
     "media 字段仅作参考（如\u201c发送了图片\u201d），无需深入分析媒体内容，除非文本中有上下文提及。"
@@ -71,13 +79,19 @@ def generate_telegram_message_daily_summary_prompt(
         effective_additional_prompt = config.get("additional_prompt", additional_prompt)
 
         if "prompt_template" in config:
-            return config["prompt_template"].format(
+            template = config["prompt_template"]
+            result = template.format(
                 chat_name=chat_name,
                 date=today,
                 declaration=effective_declaration,
                 additional_prompt=effective_additional_prompt,
                 media_instruction=media_instruction,
+                max_length=SUMMARY_TARGET_LENGTH,
             )
+            # Templates may place the limit themselves via {max_length}; otherwise append it.
+            if "{max_length}" not in template:
+                result += length_limit_instruction()
+            return result
         # If YAML has no prompt_template, fall through to hardcoded default
         # but still use the YAML declaration/additional_prompt
         declaration = effective_declaration
@@ -109,6 +123,7 @@ def generate_telegram_message_daily_summary_prompt(
         f"### 补充指令\n"
         f"{additional_prompt}\n"
         f"请在结尾另起一行添加：{declaration}\n\n"
+        f"{length_limit_instruction().strip()}\n\n"
         f"现在，请开始分析以下数据："
     )
 
@@ -121,5 +136,18 @@ def fix_telegram_text(original_text: str) -> str:
         f"2. ** 不要改变任何内容的原始含义。 ** 你的工作仅限于格式规范检查和修正。\n"
         f"3. ** 直接输出校对后的文本。 ** 不要包含任何解释性文字、分析或额外信息，只提供修正后的最终 HTML 字符串。\n"
         f"以下是需要校对的原始文本：\n"
+        f"{original_text}"
+    )
+
+
+def compress_telegram_text(original_text: str, max_length: int = SUMMARY_TARGET_LENGTH) -> str:
+    return (
+        f"你是一名专业的简报编辑，精通 Telegram Bot API 的 HTML 消息格式规范。\n"
+        f"下面这段 HTML 文本有 {len(original_text)} 个字符，超出了 Telegram 的长度限制。你的任务是：\n"
+        f"1. ** 将其压缩到 {max_length} 个字符以内 **（包含所有 HTML 标签）。\n"
+        f"2. 优先精简措辞、合并要点；必要时删除最不重要的话题。保留标题行、各话题的超链接和结尾声明。\n"
+        f"3. 保持 Telegram 支持的 HTML 格式，所有标签必须正确闭合。\n"
+        f"4. ** 直接输出压缩后的文本。 ** 不要包含任何解释性文字。\n"
+        f"以下是需要压缩的原始文本：\n"
         f"{original_text}"
     )
