@@ -9,4 +9,4 @@ if __name__ == "__main__":
         level=os.getenv("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
     )
-    test_get_daily_report_multimodal("gemini", model=settings.summary_model, num_calls=1, timestamp=1796673600)
+    test_get_daily_report_multimodal("gemini", model=settings.summary_model, num_calls=3)
